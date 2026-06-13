@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Tổng Quan – TravelMind{% endblock %}
+
+{% block hero %}
+<div class="hero">
+  <div class="hero-inner">
+    <h1>Khám Phá <em>Hành Vi</em> Khách Hàng Du Lịch</h1>
+    <p>Apriori &amp; FP-Growth · Luật kết hợp · Phân khúc khách hàng · Gợi ý combo</p>
+    <div class="stat-row">
+      <div class="stat"><div class="stat-n">{{ issues.total }}</div><div class="stat-l">Giao dịch</div></div>
+      <div class="stat"><div class="stat-n">12</div><div class="stat-l">Dịch vụ</div></div>
+      <div class="stat"><div class="stat-n">4</div><div class="stat-l">Phân khúc KH</div></div>
+      <div class="stat"><div class="stat-n">{{ issues.outlier_price + issues.missing_dest + issues.missing_price + issues.duplicates }}</div><div class="stat-l">Dữ liệu lỗi</div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="g2">
+  <div class="card">
+    <h2 class="ctitle"><span class="cicon">🎯</span>Mục Tiêu Đề Tài</h2>
+    <div class="steps">
+      <div class="step"><div class="sbadge">1</div><div>Thu thập &amp; xây dựng bộ dữ liệu 1.000 giao dịch đặt dịch vụ du lịch (Kaggle-style)</div></div>
+      <div class="step"><div class="sbadge">2</div><div>Làm sạch nâng cao: IQR outlier, median imputation, xử lý dữ liệu nhiễu/khuyết thiếu</div></div>
+      <div class="step"><div class="sbadge">3</div><div>Chạy Apriori &amp; FP-Growth, so sánh hiệu suất, tìm tập phổ biến &amp; luật kết hợp</div></div>
+      <div class="step"><div class="sbadge">4</div><div>Gợi ý combo du lịch theo phân khúc KH dựa trên luật Lift cao nhất</div></div>
+    </div>
+    <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
+      <a href="{{ url_for('dataset') }}" class="btn btn-p">Xem Dữ Liệu →</a>
+      {% if not clean_ok %}
+      <a href="{{ url_for('cleaning') }}" class="btn btn-g">Làm Sạch Dữ Liệu</a>
+      {% else %}
+      <a href="{{ url_for('analysis') }}" class="btn btn-g">Chạy Phân Tích →</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="ctitle"><span class="cicon">📊</span>Chất Lượng Dữ Liệu</h2>
+    <div class="qgrid">
+      <div class="qi qi-ok"><div class="qn">{{ issues.valid }}</div><div class="ql">✅ Hợp lệ</div></div>
+      <div class="qi qi-wr"><div class="qn">{{ issues.duplicates }}</div><div class="ql">🔁 Trùng lặp</div></div>
+      <div class="qi qi-er"><div class="qn">{{ issues.missing_dest + issues.missing_price + issues.missing_name }}</div><div class="ql">❓ Thiếu</div></div>
+      <div class="qi qi-er"><div class="qn">{{ issues.outlier_price }}</div><div class="ql">📊 Ngoại lệ</div></div>
+    </div>
+    <div style="margin-top:14px;font-size:.85rem;color:var(--slate)">
+      Phát hiện bằng <strong>IQR × 3</strong> cho giá trị ngoại lệ.
+      Khoảng hợp lệ: <code>{{ "{:,.0f}".format(issues.price_lo_bound|default(0)) }}đ – {{ "{:,.0f}".format(issues.price_hi_bound|default(0)) }}đ</code>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">⚙️</span>Apriori vs FP-Growth – So Sánh</h2>
+  <div class="algo-compare-intro">
+    <div class="algo-box">
+      <div class="algo-icon">🌳</div>
+      <div class="algo-name">Apriori</div>
+      <div class="algo-desc">Duyệt nhiều lần qua CSDL. Sinh ứng viên bằng cách kết hợp itemset. Đơn giản, dễ hiểu.</div>
+    </div>
+    <div class="algo-vs">VS</div>
+    <div class="algo-box highlighted">
+      <div class="algo-icon">🚀</div>
+      <div class="algo-name">FP-Growth</div>
+      <div class="algo-desc">Xây dựng FP-Tree, chỉ duyệt CSDL 2 lần. Nhanh hơn và tiết kiệm bộ nhớ hơn Apriori.</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">🗺</span>Pipeline Xử Lý</h2>
+  <div class="pipeline">
+    {% for step in [('📋','Thu Thập','dataset'),('🧹','Làm Sạch','cleaning'),
+                    ('🔬','Apriori / FP-Growth','analysis'),
+                    ('⚖️','Luật KH','rules'),('✨','Gợi Ý','recommend')] %}
+    <a href="{{ url_for(step[2]) }}" class="pstep {% if step[2]==request.endpoint %}pstep-active{% endif %}">
+      <div class="picon">{{ step[0] }}</div>
+      <div class="plabel">{{ step[1] }}</div>
+    </a>
+    {% if not loop.last %}<div class="parr">→</div>{% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">🛎</span>12 Dịch Vụ Du Lịch</h2>
+  <div class="svc-tags">
+    {% for k,v in service_vi.items() %}<span class="badge bt">{{ v }}</span>{% endfor %}
+  </div>
+</div>
+{% endblock %}

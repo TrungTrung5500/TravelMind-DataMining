@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Làm Sạch – TravelMind{% endblock %}
+{% block hero %}
+<div class="page-hero">
+  <div class="ph-inner">
+    <h2>🧹 Làm Sạch Dữ Liệu Nâng Cao</h2>
+    <p>IQR Outlier Detection · Median Imputation · Xử lý nhiễu & khuyết thiếu</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+
+<div class="g2">
+  <div class="card">
+    <h2 class="ctitle"><span class="cicon">🔍</span>Trước Làm Sạch</h2>
+    <div class="qgrid" style="grid-template-columns:1fr 1fr">
+      <div class="qi qi-bl"><div class="qn">{{ issues.total }}</div><div class="ql">Tổng GD</div></div>
+      <div class="qi qi-er"><div class="qn">{{ issues.duplicates + issues.missing_dest + issues.missing_price + issues.missing_name + issues.outlier_price }}</div><div class="ql">Tổng lỗi</div></div>
+      <div class="qi qi-wr"><div class="qn">{{ issues.duplicates }}</div><div class="ql">🔁 Trùng</div></div>
+      <div class="qi qi-er"><div class="qn">{{ issues.missing_dest }}</div><div class="ql">❓ Thiếu điểm đến</div></div>
+      <div class="qi qi-er"><div class="qn">{{ issues.missing_price }}</div><div class="ql">❓ Thiếu giá</div></div>
+      <div class="qi qi-er"><div class="qn">{{ issues.outlier_price }}</div><div class="ql">📊 Ngoại lệ IQR</div></div>
+    </div>
+    <div class="info-box" style="margin-top:12px">
+      Phát hiện ngoại lệ bằng <strong>IQR×3</strong>:<br>
+      Khoảng hợp lệ: <strong>{{ "{:,.0f}".format(issues.price_lo_bound|default(0)) }}đ</strong> –
+      <strong>{{ "{:,.0f}".format(issues.price_hi_bound|default(0)) }}đ</strong>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="ctitle"><span class="cicon">✅</span>Sau Làm Sạch</h2>
+    {% if clean_ok and clean_stats %}
+    <div class="qgrid" style="grid-template-columns:1fr 1fr">
+      <div class="qi qi-ok"><div class="qn">{{ clean_stats.total }}</div><div class="ql">Giao dịch sạch</div></div>
+      <div class="qi qi-ok"><div class="qn">{{ clean_stats.destinations }}</div><div class="ql">Điểm đến</div></div>
+      <div class="qi qi-ok"><div class="qn">{{ "{:,.0f}".format(clean_stats.avg_price) }}đ</div><div class="ql">Giá TB</div></div>
+      <div class="qi qi-ok"><div class="qn">{{ clean_stats.avg_svcs }}</div><div class="ql">DV/GD TB</div></div>
+    </div>
+    <div style="margin-top:12px">
+      {% for seg, cnt in clean_stats.segments.items() %}
+      <div style="display:flex;justify-content:space-between;font-size:.85rem;padding:4px 0;border-bottom:1px solid var(--light)">
+        <span><span class="badge bseg-{{ seg|lower|replace('-','') }}">{{ seg }}</span></span>
+        <strong>{{ cnt }} GD</strong>
+      </div>
+      {% endfor %}
+    </div>
+    <div style="margin-top:14px;display:flex;gap:10px">
+      <a href="{{ url_for('export', what='clean', fmt='csv') }}" class="btn btn-sm btn-outline">⬇ CSV</a>
+      <a href="{{ url_for('export', what='clean', fmt='excel') }}" class="btn btn-sm btn-outline">⬇ Excel</a>
+    </div>
+    {% else %}
+    <div class="empty-state">Nhấn "Chạy Làm Sạch" để xem kết quả</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Steps -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">⚙️</span>Quy Trình 8 Bước</h2>
+  <div class="clean-steps">
+    {% for step in [
+      ('🔁','Loại bỏ trùng lặp transaction_id','Giữ bản ghi đầu tiên, xóa các bản sao'),
+      ('👤','Điền tên khuyết thiếu','Điền "Khách vãng lai" cho hàng thiếu customer_name'),
+      ('📍','Xóa hàng thiếu điểm đến','Không thể suy ra điểm đến – xóa hàng'),
+      ('🛎','Xóa hàng thiếu dịch vụ','Không có dịch vụ – không thể khai thác'),
+      ('💰','Điền giá thiếu bằng Median','Điền median theo customer_segment'),
+      ('📊','IQR × 3 Outlier Removal','Loại giá trị total_amount nằm ngoài [Q1−3×IQR, Q3+3×IQR]'),
+      ('❌','Loại giao dịch đã hủy','Chỉ giữ giao dịch Hoàn tất / Đang xử lý'),
+      ('✅','Chuẩn hóa & Lưu','Ép kiểu, reset index, lưu clean_data.csv'),
+    ] %}
+    <div class="cstep">
+      <div class="csn">{{ loop.index }}</div>
+      <div class="csb">
+        <div class="cst">{{ step[0] }} {{ step[1] }}</div>
+        <div class="csd">{{ step[2] }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn btn-g" id="btn-clean" onclick="doClean()">▶ Chạy Làm Sạch</button>
+    {% if clean_ok %}
+    <a href="{{ url_for('analysis') }}" class="btn btn-p">Chạy Phân Tích →</a>
+    {% endif %}
+  </div>
+  <div id="clean-result" style="display:none;margin-top:18px"></div>
+</div>
+
+<!-- Sample dirty rows -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">⚠️</span>Mẫu Dữ Liệu Lỗi ({{ sample|length }} hàng)</h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Mã GD</th><th>Khách Hàng</th><th>Loại Lỗi</th><th>Chi Tiết</th><th>Hành Động</th></tr></thead>
+      <tbody>
+      {% for s in sample %}
+      <tr>
+        <td><code>{{ s.tid }}</code></td>
+        <td>{{ s.name or '–' }}</td>
+        <td>
+          {% if s.issue=='duplicate' %}<span class="badge bwr">🔁 Trùng lặp</span>
+          {% elif s.issue=='missing' %}<span class="badge ber">❓ Thiếu</span>
+          {% elif s.issue=='outlier' %}<span class="badge ber">📊 Ngoại lệ</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if s.issue=='missing' %}
+            {% if not s.dest %}Thiếu điểm đến{% elif not s.amount %}Thiếu tổng tiền ({{ s.amount }}){% else %}Thiếu một số trường{% endif %}
+          {% elif s.issue=='outlier' %}Giá bất thường: {{ "{:,}".format(s.amount) if s.amount else '?' }}đ
+          {% else %}Trùng transaction_id
+          {% endif %}
+        </td>
+        <td>
+          {% if s.issue=='duplicate' %}<span style="color:var(--gold);font-size:.82rem">Xóa bản sao</span>
+          {% elif s.issue=='missing' and not s.dest %}<span style="color:var(--coral);font-size:.82rem">Xóa hàng</span>
+          {% elif s.issue=='missing' %}<span style="color:var(--teal);font-size:.82rem">Điền median</span>
+          {% else %}<span style="color:var(--coral);font-size:.82rem">Loại (IQR)</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function doClean() {
+  const btn = document.getElementById('btn-clean');
+  btn.disabled = true; btn.textContent = '⏳ Đang xử lý...';
+  try {
+    const res = await fetch('/api/clean', {method:'POST'});
+    const d = await res.json();
+    if (!d.ok) throw new Error('Lỗi máy chủ');
+    let html = `<div class="success-box">
+      ✅ Làm sạch xong! Còn <strong>${d.stats.cleaned.toLocaleString()}</strong> / ${d.stats.original.toLocaleString()} giao dịch
+      (loại ${d.stats.removed})
+      <a href="/analysis" class="btn btn-p btn-sm" style="margin-left:14px">Chạy Phân Tích →</a>
+    </div><div style="margin-top:14px">`;
+    for (const s of d.report) {
+      html += `<div class="report-step"><span>${s.icon}</span><strong>${s.step}</strong><span style="color:var(--slate)">${s.detail}</span>
+      ${s.removed > 0 ? `<span class="badge ber" style="margin-left:auto">-${s.removed} hàng</span>` : ''}</div>`;
+    }
+    html += '</div>';
+    const el = document.getElementById('clean-result');
+    el.innerHTML = html; el.style.display = 'block';
+    showToast('✅ Làm sạch xong – ' + d.stats.cleaned + ' GD hợp lệ');
+  } catch(e) { showToast('❌ ' + e.message); }
+  btn.textContent = '✅ Chạy lại'; btn.disabled = false;
+}
+</script>
+{% endblock %}

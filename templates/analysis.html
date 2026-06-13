@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}Phân Tích – TravelMind{% endblock %}
+{% block hero %}
+<div class="page-hero">
+  <div class="ph-inner">
+    <h2>🔬 Phân Tích – Apriori vs FP-Growth</h2>
+    <p>{{ clean_count }} giao dịch · Bộ lọc Phân Khúc & Thời Gian · So sánh 2 thuật toán</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+
+<!-- Service Frequency -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">📊</span>Tần Suất Dịch Vụ</h2>
+  <div class="bar-chart" id="svc-chart">
+  {% for name, cnt in freq %}
+  <div class="brow">
+    <div class="blabel">{{ name }}</div>
+    <div class="btrack"><div class="bfill" style="width:{{ (cnt/max_freq*100)|int }}%"><span>{{ cnt }}</span></div></div>
+  </div>
+  {% endfor %}
+  </div>
+</div>
+
+<!-- Algorithm Controls -->
+<div class="card" id="algo-card">
+  <h2 class="ctitle"><span class="cicon">⚙️</span>Cài Đặt Thuật Toán & Bộ Lọc</h2>
+
+  <div class="ctrl-grid">
+    <!-- Algo -->
+    <div class="ctrl-group">
+      <label>🧠 Thuật toán</label>
+      <div class="radio-group">
+        <label class="radio-opt"><input type="radio" name="algo" value="both" checked> So sánh cả hai</label>
+        <label class="radio-opt"><input type="radio" name="algo" value="apriori"> Apriori only</label>
+        <label class="radio-opt"><input type="radio" name="algo" value="fpgrowth"> FP-Growth only</label>
+      </div>
+    </div>
+
+    <!-- Thresholds -->
+    <div class="ctrl-group">
+      <label>📐 Min Support</label>
+      <div class="slider-row">
+        <input type="range" id="sl-sup" min="2" max="30" value="5" oninput="sv('vl-sup',this.value/100,2)">
+        <span class="vdisp" id="vl-sup">0.05</span>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <label>🎯 Min Confidence</label>
+      <div class="slider-row">
+        <input type="range" id="sl-conf" min="10" max="90" value="30" oninput="sv('vl-conf',this.value/100,2)">
+        <span class="vdisp" id="vl-conf">0.30</span>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <label>🚀 Min Lift</label>
+      <div class="slider-row">
+        <input type="range" id="sl-lift" min="10" max="50" value="10" oninput="sv('vl-lift',this.value/10,1)">
+        <span class="vdisp" id="vl-lift">1.0</span>
+      </div>
+    </div>
+
+    <!-- Customer Segment -->
+    <div class="ctrl-group">
+      <label>👥 Phân Khúc Khách Hàng</label>
+      <select id="seg-filter">
+        <option value="all">🌐 Tất cả</option>
+        {% for k,v in segments.items() %}
+        <option value="{{ k }}">{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <!-- Period Filter -->
+    <div class="ctrl-group">
+      <label>📅 Lọc Theo Thời Gian</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="period-type" onchange="togglePeriodVal()">
+          <option value="all">Toàn bộ</option>
+          <option value="quarter">Theo Quý</option>
+          <option value="month">Theo Tháng</option>
+        </select>
+        <select id="period-val" style="display:none">
+          <option value="">-- Chọn --</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn btn-p" id="btn-run" onclick="runMining()">▶ Chạy Phân Tích</button>
+    <div id="run-status" style="display:none;color:var(--slate);font-size:.88rem">
+      <span class="spin">⏳</span> Đang chạy...
+    </div>
+  </div>
+</div>
+
+<!-- Comparison Result (hidden until run) -->
+<div id="comparison-section" style="display:none">
+  <div class="card">
+    <h2 class="ctitle"><span class="cicon">⚔️</span>So Sánh Apriori vs FP-Growth</h2>
+    <div class="compare-table-wrap" id="compare-table"></div>
+  </div>
+</div>
+
+<!-- Results Tabs -->
+<div id="result-section" style="display:none">
+  <div class="card">
+    <div class="tab-bar" id="tab-bar">
+      <button class="tab-btn active" data-tab="ap">🌳 Apriori</button>
+      <button class="tab-btn" data-tab="fp">🚀 FP-Growth</button>
+    </div>
+
+    <div id="tab-ap">
+      <div class="g2" style="margin-top:16px">
+        <div>
+          <h3 class="sub-title">Tập Phổ Biến <span class="count-badge" id="n-ap-its">–</span></h3>
+          <div id="ap-itemsets"><div class="empty-state">Chạy để xem kết quả</div></div>
+        </div>
+        <div>
+          <h3 class="sub-title">Biểu Đồ Support</h3>
+          <div class="bar-chart" id="ap-chart"><div class="empty-state">...</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-fp" style="display:none">
+      <div class="g2" style="margin-top:16px">
+        <div>
+          <h3 class="sub-title">Tập Phổ Biến <span class="count-badge" id="n-fp-its">–</span></h3>
+          <div id="fp-itemsets"><div class="empty-state">Chạy để xem kết quả</div></div>
+        </div>
+        <div>
+          <h3 class="sub-title">Biểu Đồ Support</h3>
+          <div class="bar-chart" id="fp-chart"><div class="empty-state">...</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="ctitle"><span class="cicon">📋</span>Tóm Tắt</h2>
+    <div id="summary-box"></div>
+    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+      <a href="/rules" class="btn btn-p">Xem Luật Kết Hợp →</a>
+      <a href="/export/rules?fmt=csv" class="btn btn-outline btn-sm">⬇ Xuất Luật CSV</a>
+      <a href="/export/full_report" class="btn btn-outline btn-sm">📊 Báo Cáo Excel</a>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+const MONTHS = ['','Tháng 1','Tháng 2','Tháng 3','Tháng 4','Tháng 5','Tháng 6',
+                'Tháng 7','Tháng 8','Tháng 9','Tháng 10','Tháng 11','Tháng 12'];
+const QUARTERS = ['','Q1 (Jan–Mar)','Q2 (Apr–Jun)','Q3 (Jul–Sep)','Q4 (Oct–Dec)'];
+
+function sv(id, val, dec) {
+  document.getElementById(id).textContent = val.toFixed(dec);
+}
+
+function togglePeriodVal() {
+  const pt = document.getElementById('period-type').value;
+  const pv = document.getElementById('period-val');
+  if (pt === 'all') { pv.style.display = 'none'; return; }
+  pv.style.display = '';
+  pv.innerHTML = '<option value="">-- Chọn --</option>';
+  const items = pt === 'quarter' ? QUARTERS.slice(1) : MONTHS.slice(1);
+  items.forEach((lbl, i) => {
+    pv.innerHTML += `<option value="${i+1}">${lbl}</option>`;
+  });
+}
+
+async function runMining() {
+  const algo = document.querySelector('input[name="algo"]:checked').value;
+  const minSup  = document.getElementById('sl-sup').value / 100;
+  const minConf = document.getElementById('sl-conf').value / 100;
+  const minLift = document.getElementById('sl-lift').value / 10;
+  const segment = document.getElementById('seg-filter').value;
+  const pType = document.getElementById('period-type').value;
+  const pVal  = document.getElementById('period-val').value || null;
+
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('run-status').style.display = 'flex';
+
+  try {
+    const res = await fetch('/api/run_mining', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({algo, min_support:minSup, min_confidence:minConf,
+                            min_lift:minLift, segment, period_type:pType, period_val:pVal})
+    });
+    const d = await res.json();
+    if (d.error) { showToast('❌ ' + d.error); return; }
+
+    if (d.comparison) {
+      renderComparison(d.comparison, d.apriori, d.fpgrowth);
+      renderAlgoResult('ap', d.apriori);
+      renderAlgoResult('fp', d.fpgrowth);
+      // show both tabs
+      document.getElementById('tab-bar').style.display = 'flex';
+    } else {
+      // single algo
+      const prefix = d.algo === 'fpgrowth' ? 'fp' : 'ap';
+      renderAlgoResult(prefix, d);
+      document.getElementById('comparison-section').style.display = 'none';
+      // Hide unused tab
+      document.getElementById(`tab-${prefix === 'ap' ? 'fp' : 'ap'}`).style.display = 'none';
+      document.querySelector(`[data-tab="${prefix}"]`).click();
+    }
+    renderSummary(d);
+    sessionStorage.setItem('last_rules', JSON.stringify(
+      d.comparison ? d.apriori.rules : d.rules));
+    document.getElementById('result-section').style.display = 'block';
+    const fi = d.filter_info;
+    showToast(`✅ Xong! ${fi.n_transactions} GD · ${d.comparison ? d.apriori.n_rules : d.n_rules} luật (Apriori)`);
+  } catch(e) { showToast('❌ ' + e.message); }
+
+  document.getElementById('btn-run').disabled = false;
+  document.getElementById('run-status').style.display = 'none';
+}
+
+// Tab switching
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ['ap','fp'].forEach(t => {
+        document.getElementById('tab-'+t).style.display = btn.dataset.tab === t ? 'block' : 'none';
+      });
+    });
+  });
+});
+
+function renderAlgoResult(prefix, data) {
+  document.getElementById(`n-${prefix}-its`).textContent = data.n_itemsets || 0;
+  // Itemsets
+  const its = data.itemsets || [];
+  const maxSup = its[0]?.support || 1;
+  let html = its.slice(0,20).map(it => `
+    <div class="irow">
+      <div class="iitems">${it.items.map(i=>`<span class="itag">${i}</span>`).join('')}</div>
+      <span class="isup">${(it.support*100).toFixed(1)}%</span>
+      <div class="imini"><div style="width:${(it.support/maxSup*100).toFixed(0)}%;height:100%;background:var(--aqua);border-radius:2px"></div></div>
+    </div>`).join('') || '<div class="empty-state">Không tìm thấy tập phổ biến</div>';
+  document.getElementById(`${prefix}-itemsets`).innerHTML = html;
+  // Chart
+  const top10 = its.slice(0,10);
+  const mxs = top10[0]?.support || 1;
+  document.getElementById(`${prefix}-chart`).innerHTML = top10.map(it => {
+    const lbl = it.items.map(s=>s.split(' ').slice(1).join(' ')||s).join(' + ');
+    return `<div class="brow"><div class="blabel" title="${lbl}">${lbl}</div>
+      <div class="btrack"><div class="bfill" style="width:${(it.support/mxs*100).toFixed(0)}%"><span>${(it.support*100).toFixed(1)}%</span></div></div></div>`;
+  }).join('') || '<div class="empty-state">Không có dữ liệu</div>';
+}
+
+function renderComparison(comp, ap, fp) {
+  const faster = comp.faster;
+  document.getElementById('comparison-section').style.display = 'block';
+  document.getElementById('compare-table').innerHTML = `
+    <table class="compare-tbl">
+      <thead><tr><th>Tiêu chí</th><th>🌳 Apriori</th><th>🚀 FP-Growth</th><th>Nhận xét</th></tr></thead>
+      <tbody>
+        <tr><td>⏱ Thời gian (ms)</td>
+          <td class="${faster==='Apriori'?'cell-win':''}">${ap.elapsed_ms}</td>
+          <td class="${faster==='FP-Growth'?'cell-win':''}">${fp.elapsed_ms}</td>
+          <td>${faster} nhanh hơn ${comp.time_ratio}×</td></tr>
+        <tr><td>📦 Tập phổ biến</td>
+          <td>${ap.n_itemsets}</td><td>${fp.n_itemsets}</td>
+          <td>Kết quả ${ap.n_itemsets===fp.n_itemsets?'giống nhau ✓':'khác nhau (do cách duyệt)'}</td></tr>
+        <tr><td>⚖️ Luật kết hợp</td>
+          <td>${ap.n_rules}</td><td>${fp.n_rules}</td>
+          <td>Chênh lệch: ${Math.abs(ap.n_rules-fp.n_rules)} luật</td></tr>
+        <tr><td>🏆 Lift cao nhất</td>
+          <td>${ap.rules[0]?.lift?.toFixed(2)||'–'}</td>
+          <td>${fp.rules[0]?.lift?.toFixed(2)||'–'}</td>
+          <td>–</td></tr>
+      </tbody>
+    </table>
+    <div class="algo-winner">
+      🏆 <strong>${faster}</strong> nhanh hơn trong bài toán này
+      ${comp.time_ratio > 1.5 ? `(gấp ~${comp.time_ratio}× so với ${faster==='FP-Growth'?'Apriori':'FP-Growth'})` : ''}
+    </div>`;
+}
+
+function renderSummary(d) {
+  const rules = d.comparison ? d.apriori.rules : d.rules;
+  const best = rules?.[0];
+  const fi = d.filter_info;
+  let filterDesc = [];
+  if (fi.segment && fi.segment!=='all') filterDesc.push('Phân khúc: '+fi.segment);
+  if (fi.period_type && fi.period_type!=='all') filterDesc.push((fi.period_type==='quarter'?'Quý ':'Tháng ')+fi.period_val);
+  document.getElementById('summary-box').innerHTML = `
+    <div class="sum-grid">
+      <div class="sumi"><div class="sumn">${fi.n_transactions}</div><div class="suml">GD phân tích</div></div>
+      <div class="sumi"><div class="sumn">${d.comparison?d.apriori.n_itemsets:d.n_itemsets}</div><div class="suml">Tập phổ biến</div></div>
+      <div class="sumi"><div class="sumn">${d.comparison?d.apriori.n_rules:d.n_rules}</div><div class="suml">Luật kết hợp</div></div>
+      ${best?`<div class="sumi"><div class="sumn" style="color:var(--coral)">${best.lift.toFixed(2)}</div><div class="suml">Lift cao nhất</div></div>`:''}
+    </div>
+    ${filterDesc.length?`<div class="filter-tag">🔍 Bộ lọc: ${filterDesc.join(' · ')}</div>`:''}
+    ${best?`<div class="best-rule">🏆 Luật tốt nhất: ${best.antecedents.map(a=>`<span class="badge bt">${a}</span>`).join(' ')} → ${best.consequents.map(c=>`<span class="badge bg">${c}</span>`).join(' ')} · Lift ${best.lift.toFixed(2)} · Conf ${(best.confidence*100).toFixed(1)}%</div>`:''}`;
+}
+</script>
+{% endblock %}

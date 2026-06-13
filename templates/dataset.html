@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Dữ Liệu – TravelMind{% endblock %}
+{% block hero %}
+<div class="page-hero">
+  <div class="ph-inner">
+    <h2>📋 Bộ Dữ Liệu Giao Dịch Du Lịch</h2>
+    <p>Kaggle-style · {{ total }} giao dịch · Hỗ trợ upload CSV/Excel</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+
+<!-- Upload + Reset -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">📤</span>Upload Dữ Liệu Của Bạn</h2>
+  <div class="upload-row">
+    <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div class="file-drop" id="file-drop">
+        <input type="file" name="file" id="file-inp" accept=".csv,.xlsx,.xls" onchange="updateFileName(this)">
+        <label for="file-inp" class="file-label">
+          <span id="file-name">📁 Chọn file CSV hoặc Excel...</span>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-p">⬆ Tải Lên</button>
+    </form>
+    <a href="{{ url_for('reset_data') }}" class="btn btn-outline" onclick="return confirm('Reset về dữ liệu mặc định?')">🔄 Reset Mặc Định</a>
+  </div>
+  <div class="info-box" style="margin-top:12px">
+    Cột bắt buộc: <code>transaction_id</code>, <code>services</code> (pipe-separated, vd: <em>Khach_San|Ve_May_Bay</em>). Hệ thống tự nhận diện các tên cột phổ biến.
+  </div>
+</div>
+
+<!-- Stats + Filters -->
+<div class="card">
+  <div class="card-toolbar">
+    <h2 class="ctitle" style="margin-bottom:0"><span class="cicon">📊</span>Thống Kê Dữ Liệu</h2>
+    <div class="export-btns">
+      <a href="{{ url_for('export', what='raw', fmt='csv') }}" class="btn btn-sm btn-outline">⬇ CSV</a>
+      <a href="{{ url_for('export', what='raw', fmt='excel') }}" class="btn btn-sm btn-outline">⬇ Excel</a>
+    </div>
+  </div>
+  <div class="qgrid" style="grid-template-columns:repeat(5,1fr)">
+    <div class="qi qi-bl"><div class="qn">{{ issues_stat.total }}</div><div class="ql">Tổng</div></div>
+    <div class="qi qi-ok"><div class="qn">{{ issues_stat.valid }}</div><div class="ql">✅ Hợp lệ</div></div>
+    <div class="qi qi-wr"><div class="qn">{{ issues_stat.duplicates }}</div><div class="ql">🔁 Trùng</div></div>
+    <div class="qi qi-er"><div class="qn">{{ issues_stat.missing_dest + issues_stat.missing_price + issues_stat.missing_name }}</div><div class="ql">❓ Thiếu</div></div>
+    <div class="qi qi-er"><div class="qn">{{ issues_stat.outlier_price }}</div><div class="ql">📊 Ngoại lệ</div></div>
+  </div>
+
+  <!-- Filters -->
+  <form method="get" action="{{ url_for('dataset') }}" class="filter-row">
+    <label>Phân khúc:</label>
+    <select name="segment" onchange="this.form.submit()">
+      <option value="all" {% if seg_filter=='all' %}selected{% endif %}>Tất cả</option>
+      {% for k,v in segments.items() %}
+      <option value="{{ k }}" {% if seg_filter==k %}selected{% endif %}>{{ v }}</option>
+      {% endfor %}
+    </select>
+    <label>Vấn đề:</label>
+    <select name="issue" onchange="this.form.submit()">
+      <option value="all" {% if issue_filter=='all' %}selected{% endif %}>Tất cả</option>
+      <option value="ok" {% if issue_filter=='ok' %}selected{% endif %}>✅ Hợp lệ</option>
+      <option value="duplicate" {% if issue_filter=='duplicate' %}selected{% endif %}>🔁 Trùng lặp</option>
+      <option value="missing" {% if issue_filter=='missing' %}selected{% endif %}>❓ Thiếu</option>
+      <option value="outlier" {% if issue_filter=='outlier' %}selected{% endif %}>📊 Ngoại lệ</option>
+    </select>
+    <input type="hidden" name="page" value="1">
+  </form>
+</div>
+
+<!-- Table -->
+<div class="card">
+  <div class="card-toolbar">
+    <span class="info-text">Hiển thị {{ (page-1)*25+1 }}–{{ [page*25, total]|min }} / {{ total }}</span>
+    <a href="{{ url_for('cleaning') }}" class="btn btn-p btn-sm">Làm Sạch →</a>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr>
+        <th>Mã GD</th><th>Khách Hàng</th><th>Tuổi</th><th>Phân Khúc</th>
+        <th>Điểm Đến</th><th>Dịch Vụ</th><th>Tổng Tiền</th>
+        <th>Tháng/Quý</th><th>Vấn Đề</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr class="{{ 'row-issue' if r.issue }}">
+        <td><code>{{ r.tid }}</code></td>
+        <td>{{ r.name }}</td>
+        <td>{{ r.age }}</td>
+        <td><span class="badge bseg-{{ r.segment|lower|replace('-','') }}">{{ r.segment }}</span></td>
+        <td>{% if r.dest != '–' %}<span class="badge bt">{{ r.dest }}</span>{% else %}<span class="badge ber">–</span>{% endif %}</td>
+        <td><div class="svc-mini">
+          {% for s in r.services[:3] %}<span class="badge bs">{{ s }}</span>{% endfor %}
+          {% if r.services|length > 3 %}<span class="badge bs">+{{ r.services|length-3 }}</span>{% endif %}
+        </div></td>
+        <td>{% if r.issue == 'outlier' %}<span class="badge ber">{{ r.amount }}</span>{% else %}{{ r.amount }}{% endif %}</td>
+        <td>T{{ r.month }} / Q{{ r.quarter }}</td>
+        <td>
+          {% if r.issue == 'duplicate' %}<span class="badge bwr">🔁 Trùng</span>
+          {% elif r.issue == 'missing' %}<span class="badge ber">❓ Thiếu</span>
+          {% elif r.issue == 'outlier' %}<span class="badge ber">📊 Ngoại lệ</span>
+          {% else %}<span class="badge bok">✓</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <!-- Pagination -->
+  <div class="pager">
+    {% if page > 1 %}<a href="{{ url_for('dataset', page=page-1, segment=seg_filter, issue=issue_filter) }}" class="pgbtn">← Trước</a>{% endif %}
+    {% for p in range([1,page-2]|max, [total_pages+1,page+3]|min) %}
+    <a href="{{ url_for('dataset', page=p, segment=seg_filter, issue=issue_filter) }}" class="pgbtn {{ 'active' if p==page }}">{{ p }}</a>
+    {% endfor %}
+    {% if page < total_pages %}<a href="{{ url_for('dataset', page=page+1, segment=seg_filter, issue=issue_filter) }}" class="pgbtn">Tiếp →</a>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function updateFileName(inp) {
+  document.getElementById('file-name').textContent = '📄 ' + inp.files[0]?.name || '📁 Chọn file...';
+}
+</script>
+{% endblock %}

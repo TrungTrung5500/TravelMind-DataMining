@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Luật Kết Hợp – TravelMind{% endblock %}
+{% block hero %}
+<div class="page-hero">
+  <div class="ph-inner">
+    <h2>⚖️ Luật Kết Hợp – Association Rules</h2>
+    <p>Tìm kiếm theo dịch vụ · Lọc theo Lift · Phân khúc & Thời gian</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+
+<!-- Controls -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">⚙️</span>Tham Số & Bộ Lọc</h2>
+  <div class="ctrl-grid">
+    <div class="ctrl-group">
+      <label>🧠 Thuật toán</label>
+      <select id="r-algo">
+        <option value="apriori">🌳 Apriori</option>
+        <option value="fpgrowth">🚀 FP-Growth</option>
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <label>📐 Min Support</label>
+      <div class="slider-row">
+        <input type="range" id="r-sup" min="2" max="30" value="5" oninput="sv('rv-sup',this.value/100,2)">
+        <span class="vdisp" id="rv-sup">0.05</span>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <label>🎯 Min Confidence</label>
+      <div class="slider-row">
+        <input type="range" id="r-conf" min="10" max="90" value="30" oninput="sv('rv-conf',this.value/100,2)">
+        <span class="vdisp" id="rv-conf">0.30</span>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <label>🚀 Min Lift</label>
+      <div class="slider-row">
+        <input type="range" id="r-lift" min="10" max="50" value="10" oninput="sv('rv-lift',this.value/10,1)">
+        <span class="vdisp" id="rv-lift">1.0</span>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <label>👥 Phân Khúc KH</label>
+      <select id="r-seg">
+        <option value="all">🌐 Tất cả</option>
+        {% for k,v in segments.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <label>📅 Thời Gian</label>
+      <div style="display:flex;gap:6px">
+        <select id="r-ptype" onchange="toggleRPeriod()">
+          <option value="all">Toàn bộ</option>
+          <option value="quarter">Theo Quý</option>
+          <option value="month">Theo Tháng</option>
+        </select>
+        <select id="r-pval" style="display:none"></select>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <button class="btn btn-p" id="r-btn" onclick="loadRules()">📥 Tải Luật</button>
+    <div id="r-status" style="display:none;font-size:.85rem;color:var(--slate)">⏳ Đang tải...</div>
+  </div>
+</div>
+
+<!-- Search bar -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">🔍</span>Tìm Kiếm Theo Dịch Vụ Mục Tiêu</h2>
+  <div class="search-bar">
+    <input type="text" id="svc-search" placeholder="Gõ tên dịch vụ... (vd: Vé Máy Bay, Spa, Resort)"
+           oninput="filterRules()" class="search-input">
+    <select id="search-scope" onchange="filterRules()" class="search-scope">
+      <option value="both">Cả Điều Kiện & Kết Quả</option>
+      <option value="ant">Chỉ Điều Kiện (Antecedent)</option>
+      <option value="con">Chỉ Kết Quả (Consequent)</option>
+    </select>
+    <button onclick="clearSearch()" class="btn btn-sm btn-outline">✕ Xóa</button>
+  </div>
+  <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap" id="quick-svcs">
+    {% for k,v in service_vi.items() %}
+    <button class="badge bt qsvc" onclick="quickSearch('{{ v.split(' ',1)[1] if ' ' in v else v }}')">{{ v }}</button>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Sort + Export -->
+<div class="card">
+  <div class="card-toolbar">
+    <div style="display:flex;gap:10px;align-items:center">
+      <span>Sắp xếp:</span>
+      <select id="sort-by" onchange="filterRules()">
+        <option value="lift">Lift ↓</option>
+        <option value="confidence">Confidence ↓</option>
+        <option value="support">Support ↓</option>
+      </select>
+      <span class="count-badge" id="n-rules">–</span> luật
+    </div>
+    <div style="display:flex;gap:8px">
+      <a href="{{ url_for('export', what='rules', fmt='csv') }}" class="btn btn-sm btn-outline">⬇ CSV</a>
+      <a href="{{ url_for('export', what='rules', fmt='excel') }}" class="btn btn-sm btn-outline">⬇ Excel</a>
+      <a href="{{ url_for('export', what='full_report') }}" class="btn btn-sm btn-g">📊 Full Report</a>
+    </div>
+  </div>
+
+  <!-- Rules list -->
+  <div id="rules-list"><div class="empty-state">Nhấn "Tải Luật" để xem kết quả</div></div>
+</div>
+
+<!-- Explanation -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">💡</span>Diễn Giải</h2>
+  <div class="g2">
+    <div class="mcard"><div class="mi">📐</div><div class="mt">Support</div><div class="md">Tỷ lệ giao dịch chứa cả A và B trong tập dữ liệu</div></div>
+    <div class="mcard"><div class="mi">🎯</div><div class="mt">Confidence</div><div class="md">Khi khách đặt A, xác suất họ cũng đặt B</div></div>
+    <div class="mcard hl"><div class="mi">🚀</div><div class="mt">Lift &gt; 1</div><div class="md">Tương quan dương – A và B có xu hướng cùng được đặt hơn ngẫu nhiên</div></div>
+    <div class="mcard"><div class="mi">📌</div><div class="mt">Ứng dụng</div><div class="md">Thiết kế combo, upsell, tối ưu gói dịch vụ du lịch</div></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ALL_RULES = [];
+const MONTHS = ['','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12'];
+const QUARTERS = ['','Q1','Q2','Q3','Q4'];
+
+function sv(id, val, dec) { document.getElementById(id).textContent = val.toFixed(dec); }
+
+function toggleRPeriod() {
+  const pt = document.getElementById('r-ptype').value;
+  const pv = document.getElementById('r-pval');
+  if (pt === 'all') { pv.style.display = 'none'; return; }
+  pv.style.display = '';
+  pv.innerHTML = '<option value="">-- Chọn --</option>';
+  const items = pt==='quarter' ? QUARTERS.slice(1) : MONTHS.slice(1);
+  items.forEach((l,i) => pv.innerHTML += `<option value="${i+1}">${l}</option>`);
+}
+
+async function loadRules() {
+  const btn = document.getElementById('r-btn');
+  btn.disabled = true;
+  document.getElementById('r-status').style.display = 'block';
+  try {
+    const res = await fetch('/api/get_rules', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        algo:          document.getElementById('r-algo').value,
+        min_support:   document.getElementById('r-sup').value/100,
+        min_confidence:document.getElementById('r-conf').value/100,
+        min_lift:      document.getElementById('r-lift').value/10,
+        segment:       document.getElementById('r-seg').value,
+        period_type:   document.getElementById('r-ptype').value,
+        period_val:    document.getElementById('r-pval').value || null,
+      })
+    });
+    const d = await res.json();
+    if (d.error) { showToast('❌ ' + d.error); return; }
+    ALL_RULES = d.rules;
+    filterRules();
+    showToast(`✅ ${d.n_rules} luật · ${d.n_transactions} GD`);
+  } catch(e) { showToast('❌ ' + e.message); }
+  btn.disabled = false;
+  document.getElementById('r-status').style.display = 'none';
+}
+
+function filterRules() {
+  if (!ALL_RULES.length) return;
+  const kw    = document.getElementById('svc-search').value.toLowerCase().trim();
+  const scope = document.getElementById('search-scope').value;
+  const sortBy= document.getElementById('sort-by').value;
+  const minLift = document.getElementById('r-lift').value / 10;
+
+  let filtered = ALL_RULES.filter(r => {
+    if (r.lift < minLift) return false;
+    if (!kw) return true;
+    const inAnt = r.antecedents.some(a => a.toLowerCase().includes(kw));
+    const inCon = r.consequents.some(c => c.toLowerCase().includes(kw));
+    if (scope === 'ant') return inAnt;
+    if (scope === 'con') return inCon;
+    return inAnt || inCon;
+  });
+
+  filtered.sort((a,b) => b[sortBy] - a[sortBy]);
+  document.getElementById('n-rules').textContent = filtered.length;
+  renderRulesList(filtered.slice(0,60));
+}
+
+function renderRulesList(rules) {
+  if (!rules.length) {
+    document.getElementById('rules-list').innerHTML = '<div class="empty-state">Không có luật nào thỏa mãn. Hãy thử giảm ngưỡng hoặc xóa bộ lọc.</div>';
+    return;
+  }
+  const maxLift = rules[0].lift;
+  const kw = document.getElementById('svc-search').value.toLowerCase().trim();
+  document.getElementById('rules-list').innerHTML = rules.map(r => {
+    const liftPct = Math.min(100,(r.lift/maxLift*100)).toFixed(0);
+    const liftColor = r.lift>=2.5?'var(--coral)':r.lift>=1.5?'var(--gold)':'var(--teal)';
+    const hlAnt = s => kw && s.toLowerCase().includes(kw) ? `<span class="badge bt hl-match">${s}</span>` : `<span class="badge bt">${s}</span>`;
+    const hlCon = s => kw && s.toLowerCase().includes(kw) ? `<span class="badge bg hl-match">${s}</span>` : `<span class="badge bg">${s}</span>`;
+    return `<div class="rule-card">
+      <div class="re">${r.antecedents[0]?.slice(0,2)||'🎯'}</div>
+      <div class="rb">
+        <div class="rexpr">
+          <div>${r.antecedents.map(hlAnt).join(' ')}</div>
+          <div class="rarr">→</div>
+          <div>${r.consequents.map(hlCon).join(' ')}</div>
+        </div>
+        <div class="rmet">
+          <span>Support: <strong>${(r.support*100).toFixed(1)}%</strong></span>
+          <span>Confidence: <strong>${(r.confidence*100).toFixed(1)}%</strong></span>
+          <span>Lift: <strong style="color:${liftColor}">${r.lift.toFixed(2)}</strong></span>
+          ${r.leverage?`<span>Leverage: <strong>${r.leverage.toFixed(4)}</strong></span>`:''}
+        </div>
+        <div class="rbar"><div style="width:${liftPct}%;height:100%;background:linear-gradient(90deg,var(--aqua),var(--gold));border-radius:3px"></div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function quickSearch(svc) {
+  document.getElementById('svc-search').value = svc;
+  filterRules();
+}
+function clearSearch() {
+  document.getElementById('svc-search').value = '';
+  filterRules();
+}
+
+// Auto-load from session
+window.addEventListener('load', () => {
+  const cached = sessionStorage.getItem('last_rules');
+  if (cached) { ALL_RULES = JSON.parse(cached); filterRules(); }
+});
+</script>
+{% endblock %}

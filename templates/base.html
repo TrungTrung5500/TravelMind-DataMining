@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>{% block title %}TravelMind{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header>
+  <div class="hdr">
+    <a href="{{ url_for('index') }}" class="brand">
+      <span class="brand-logo">Travel<em>Mind</em></span>
+      <span class="brand-sub">Khai Thác Dữ Liệu Du Lịch</span>
+    </a>
+    <nav class="nav">
+      {% set nav_items = [
+        ('index',    '📊','Tổng Quan'),
+        ('dataset',  '📋','Dữ Liệu'),
+        ('cleaning', '🧹','Làm Sạch'),
+        ('analysis', '🔬','Phân Tích'),
+        ('rules',    '⚖️','Luật KH'),
+        ('recommend','✨','Gợi Ý Combo'),
+      ] %}
+      {% for ep, icon, label in nav_items %}
+      <a href="{{ url_for(ep) }}" class="nav-link {% if request.endpoint==ep %}active{% endif %}">
+        {{ icon }} {{ label }}
+      </a>
+      {% endfor %}
+    </nav>
+  </div>
+</header>
+
+{% block hero %}{% endblock %}
+
+<main class="main">
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in msgs %}
+    <div class="alert alert-{{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<div id="toast" class="toast"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Gợi Ý Combo – TravelMind{% endblock %}
+{% block hero %}
+<div class="hero" style="padding:40px 32px">
+  <div class="hero-inner">
+    <h1>✨ Gợi Ý <em>Combo</em> Du Lịch</h1>
+    <p>Xây dựng từ luật kết hợp có Lift cao nhất · Phân khúc theo KH</p>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+
+<!-- Segment Filter -->
+<div class="card">
+  <h2 class="ctitle"><span class="cicon">👥</span>Lọc Theo Phân Khúc Khách Hàng</h2>
+  <form method="get" action="{{ url_for('recommend') }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <div class="seg-filter-btns">
+      <a href="{{ url_for('recommend', segment='all') }}"
+         class="seg-btn {{ 'active' if seg_filter=='all' }}">🌐 Tất cả</a>
+      {% for k,v in segments.items() %}
+      <a href="{{ url_for('recommend', segment=k) }}"
+         class="seg-btn {{ 'active' if seg_filter==k }}">{{ v }}</a>
+      {% endfor %}
+    </div>
+  </form>
+  <div class="info-box" style="margin-top:12px">
+    Combo được xây dựng bằng <strong>FP-Growth</strong> (min_support=0.04, min_conf=0.25).
+    Lift được tính từ luật kết hợp khớp nhất với từng combo.
+  </div>
+</div>
+
+<!-- Export -->
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px">
+  <a href="{{ url_for('export', what='full_report') }}" class="btn btn-g btn-sm">📊 Xuất Báo Cáo Excel</a>
+  <a href="{{ url_for('export', what='rules', fmt='csv') }}" class="btn btn-outline btn-sm">⬇ Luật CSV</a>
+</div>
+
+<!-- Combo Grid -->
+{% if combos %}
+<div class="combo-grid">
+  {% for c in combos %}
+  <div class="combo-card">
+    <div class="combo-hdr" style="background:linear-gradient(135deg,{{ c.color }},{{ c.color }}bb)">
+      <div class="combo-emoji">{{ c.emoji }}</div>
+      <h3>{{ c.title }}</h3>
+      <div class="combo-dest">📍 {{ c.dest }}</div>
+      <div class="combo-seg">
+        <span class="badge bseg-{{ c.segment|lower|replace('-','') }}">{{ c.segment }}</span>
+      </div>
+      {% if c.lift_val != '–' %}
+      <div class="combo-metrics">
+        <span>Support {{ c.support_pct }}</span>
+        <span>Conf {{ c.confidence_pct }}</span>
+        <span>Lift {{ c.lift_val }}</span>
+      </div>
+      {% endif %}
+    </div>
+    <div class="combo-body">
+      <ul class="svc-list">
+        {% for svc in c.services_display %}
+        <li>{{ svc }}</li>
+        {% endfor %}
+      </ul>
+      <div class="combo-price-row">
+        <div>
+          <div class="old-p">{{ "{:,.0f}".format(c.old_price) }}đ</div>
+          <div class="new-p">{{ "{:,.0f}".format(c.price) }}đ</div>
+          <div class="per-p">/ người</div>
+        </div>
+        <div style="text-align:right">
+          <div class="disc-badge">-{{ c.discount_pct }}%</div>
+          <button class="btn btn-p btn-sm" onclick="book('{{ c.title }}')">Đặt Ngay</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="empty-state">Không tìm thấy combo phù hợp với bộ lọc này.</div></div>
+{% endif %}
+
+<!-- How it works -->
+<div class="card" style="margin-top:8px">
+  <h2 class="ctitle"><span class="cicon">💡</span>Cách Combo Được Xây Dựng</h2>
+  <div class="steps">
+    <div class="step"><div class="sbadge">1</div><div>Chạy <strong>FP-Growth</strong> trên dữ liệu sạch → tìm tập phổ biến (min_sup ≥ 4%)</div></div>
+    <div class="step"><div class="sbadge">2</div><div>Sinh luật kết hợp với confidence ≥ 25%, Lift ≥ 1.0 (tương quan dương)</div></div>
+    <div class="step"><div class="sbadge">3</div><div>Ghép các dịch vụ trong luật có Lift cao nhất → đề xuất combo tối ưu theo phân khúc</div></div>
+    <div class="step"><div class="sbadge">4</div><div>Tính giá combo với mức giảm 25–35% so với đặt lẻ từng dịch vụ</div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function book(name) { showToast('✅ Đã thêm "' + name + '" vào giỏ hàng!'); }
+</script>
+{% endblock %}
